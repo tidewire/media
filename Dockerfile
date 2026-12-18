@@ -1,5 +1,7 @@
 FROM alpine:latest
-LABEL maintainer="mailsvb <mailsvb@gmail.com>"
+LABEL org.opencontainers.image.source="https://github.com/tidewire/media" \
+      org.opencontainers.image.description="Asterisk media server: announcements and voicemail" \
+      org.opencontainers.image.licenses="MIT"
 
 # Media server (asterisk): announcements and voicemail, only kamailio talks to it
 # official prompts (core + extra) instead of Alpine's 8 kHz GSM set, one file per
