@@ -1,9 +1,9 @@
 FROM alpine:latest
 LABEL org.opencontainers.image.source="https://github.com/tidewire/media" \
-      org.opencontainers.image.description="Asterisk media server: announcements and voicemail" \
+      org.opencontainers.image.description="Asterisk media server: announcements, voicemail and echo test" \
       org.opencontainers.image.licenses="MIT"
 
-# Media server (asterisk): announcements and voicemail, only kamailio talks to it
+# Media server (asterisk): announcements, voicemail and echo test, only kamailio talks to it
 # official prompts (core + extra) instead of Alpine's 8 kHz GSM set, one file per
 # codec so that asterisk plays them without transcoding: G.722, A-law, µ-law,
 # G.729 (pass-through only, no G.729 codec in Alpine) and sln16 (16 kHz linear,
@@ -24,6 +24,7 @@ RUN apk add --no-cache asterisk asterisk-pgsql asterisk-srtp asterisk-opus && \
     done && \
     test -f /usr/lib/asterisk/modules/res_srtp.so && \
     test -f /usr/lib/asterisk/modules/codec_opus_open_source.so && \
+    test -f /usr/lib/asterisk/modules/app_echo.so && \
     mkdir -p /var/spool/asterisk/voicemail && \
     chown -R asterisk:asterisk /var/spool/asterisk /var/lib/asterisk /var/log/asterisk /var/run/asterisk
 
