@@ -4,10 +4,15 @@
 
 Asterisk media server of the [tidewire SIP server](https://github.com/tidewire/sip-server): announcements, voicemail and the echo test (`*43`). Only [kamailio](https://github.com/tidewire/kamailio) talks to it (SIP on `127.0.0.1:5080`), RTP flows directly between the phones and `PUBLIC_IP`:47000-47999.
 
-Image: `ghcr.io/tidewire/media` with tags `latest` and `sha-<commit>`.
+Image: `ghcr.io/tidewire/media` with tags `latest`, `sha-<commit>` and the Asterisk version (e.g. `24.0.0`).
+
+## Image
+Asterisk 24 LTS built from source on Arch Linux (glibc, OpenSSL 4.1 from the Arch repositories, pinned with the build arg `ARCH_SNAPSHOT`, an [Arch Linux Archive](https://archive.archlinux.org) date), with the bundled pjproject. `patches/` holds the OpenSSL 4 fixes from the Asterisk 24 branch (not in 24.0.0; drop them when `ASTERISK_VERSION` includes them). The open source Opus codec comes from [traud/asterisk-opus](https://github.com/traud/asterisk-opus) (`ASTERISK_OPUS_COMMIT`, the commit Alpine uses) and is built inside the Asterisk tree. `res_stir_shaken` is disabled (unused, does not build with libjwt 3).
+
+The final image is distroless (`FROM scratch`): asterisk, only the modules `config/modules.conf` loads, their shared libraries, the prompts and [`tw`](https://github.com/tidewire/tools); no shell. A module added to `modules.conf` is picked up at build time. It runs as uid/gid **10062**; an existing voicemail volume needs a one-time `chown -R 10062:10062`.
 
 ## Configuration
-`config/` is copied to `/etc/asterisk-templates/`; `entrypoint.sh` renders it to `/etc/asterisk` on every start and replaces `@PUBLIC_IP@`, `@DB_HOST@`, `@DB_PORT@` and `@DB_PASSWORD@`:
+`config/` is copied to `/etc/asterisk-templates/`; the entrypoint (`tw render`) renders it to `/etc/asterisk` on every start and replaces `@PUBLIC_IP@`, `@DB_HOST@`, `@DB_PORT@` and `@DB_PASSWORD@`:
 
 | Variable | Description |
 |---|---|
@@ -21,13 +26,10 @@ Codecs: Opus, G.722, A-law, µ-law and G.729 (pass-through only), plain RTP or S
 
 Echo test: kamailio sends `*43` to the extension `echo`, which plays `demo-echotest`, echoes the caller's audio until `#` or hangup, then plays `demo-echodone`. It uses the same codecs and SRTP as the other services.
 
-Asterisk runs as user `asterisk`: `entrypoint.sh` renders the configuration as root, then starts it with `su-exec`.
+The whole container runs as user `asterisk` (10062), so rendering needs no root and there is no `su-exec`.
 
 ## Health
-`HEALTHCHECK` runs `/usr/local/bin/healthcheck`: SIP OPTIONS over UDP to `SIP_HEALTHCHECK` (default `127.0.0.1:5080`), healthy on a 200 reply.
-
-## Known log messages
-`ERROR … system_create_resolver_and_set_nameservers: There are no local system nameservers configured, resorting to system resolution` appears twice at startup. musl (Alpine) does not give Asterisk the nameserver list of `/etc/resolv.conf`, so res_pjsip uses the system resolver instead. Harmless: media only talks to kamailio on 127.0.0.1.
+`HEALTHCHECK` runs `tw sip-ping`: SIP OPTIONS over UDP to `SIP_HEALTHCHECK` (default `127.0.0.1:5080`), healthy on a 200 reply.
 
 Details on voicemail, MWI and announcements: [sip-server README](https://github.com/tidewire/sip-server#voicemail-and-announcements).
 
