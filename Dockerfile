@@ -13,7 +13,7 @@ ARG CORE_SOUNDS=1.6.1
 ARG EXTRA_SOUNDS=1.5.2
 ARG SOUND_FORMATS="sln16 g722 alaw ulaw g729"
 # srtp: SDES and DTLS-SRTP, opus: open source opus codec
-RUN apk add --no-cache asterisk asterisk-pgsql asterisk-srtp asterisk-opus && \
+RUN apk add --no-cache asterisk asterisk-pgsql asterisk-srtp asterisk-opus su-exec && \
     asterisk -V && \
     mkdir -p /usr/share/asterisk/sounds/en && \
     for fmt in $SOUND_FORMATS; do \
@@ -31,6 +31,11 @@ RUN apk add --no-cache asterisk asterisk-pgsql asterisk-srtp asterisk-opus && \
 # configuration templates, rendered to /etc/asterisk on every start (entrypoint.sh)
 COPY config/ /etc/asterisk-templates/
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY healthcheck /usr/local/bin/healthcheck
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
-CMD ["asterisk", "-f", "-U", "asterisk", "-G", "asterisk"]
+# healthy = pjsip answers SIP OPTIONS on 127.0.0.1:5080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=2s --retries=3 \
+    CMD ["/usr/local/bin/healthcheck"]
+# runs as user asterisk (su-exec in entrypoint.sh)
+CMD ["asterisk", "-f"]

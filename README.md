@@ -21,6 +21,14 @@ Codecs: Opus, G.722, A-law, µ-law and G.729 (pass-through only), plain RTP or S
 
 Echo test: kamailio sends `*43` to the extension `echo`, which plays `demo-echotest`, echoes the caller's audio until `#` or hangup, then plays `demo-echodone`. It uses the same codecs and SRTP as the other services.
 
+Asterisk runs as user `asterisk`: `entrypoint.sh` renders the configuration as root, then starts it with `su-exec`.
+
+## Health
+`HEALTHCHECK` runs `/usr/local/bin/healthcheck`: SIP OPTIONS over UDP to `SIP_HEALTHCHECK` (default `127.0.0.1:5080`), healthy on a 200 reply.
+
+## Known log messages
+`ERROR … system_create_resolver_and_set_nameservers: There are no local system nameservers configured, resorting to system resolution` appears twice at startup. musl (Alpine) does not give Asterisk the nameserver list of `/etc/resolv.conf`, so res_pjsip uses the system resolver instead. Harmless: media only talks to kamailio on 127.0.0.1.
+
 Details on voicemail, MWI and announcements: [sip-server README](https://github.com/tidewire/sip-server#voicemail-and-announcements).
 
 ## Build

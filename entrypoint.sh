@@ -23,4 +23,9 @@ chown -R root:asterisk /etc/asterisk
 chmod 750 /etc/asterisk
 chmod 640 /etc/asterisk/*.conf
 
+# drop root here: asterisk -U as root tries to keep CAP_NET_ADMIN, which the
+# container does not have ("Unable to install capabilities")
+if [ "$(id -u)" = 0 ]; then
+    exec su-exec asterisk:asterisk "$@"
+fi
 exec "$@"
