@@ -22,7 +22,7 @@ The final image is distroless (`FROM scratch`): asterisk, only the modules `conf
 
 Voicemail boxes are read from the [postgres](https://github.com/tidewire/postgres) views `vm_mailbox`, `ps_endpoints` and `ps_aors`; messages are stored in `/var/spool/asterisk/voicemail` (mount a volume).
 
-Codecs: Opus, G.722, A-law, µ-law and G.729 (pass-through only), plain RTP or SRTP (SDES and DTLS). For DTLS there are three endpoints that differ in the post-quantum key exchange (setting `dtls_pqc`): `kamailio-dtls` (hybrid preferred), `kamailio-dtls-pqc` (hybrid only) and `kamailio-dtls-classic`. The official English prompts are included per codec, so only Opus calls are transcoded.
+Codecs: Opus, G.722, A-law, µ-law and G.729 (pass-through only), plain RTP or SRTP (SDES and DTLS). For DTLS there are three endpoints that differ in the post-quantum key exchange (setting `dtls_pqc`): `kamailio-dtls` (hybrid preferred), `kamailio-dtls-pqc` (hybrid only) and `kamailio-dtls-classic`. The same three exist as `kamailio-dtls-avp...` for phones that offer DTLS-SRTP as optional (`a=fingerprint` on `RTP/AVP`, e.g. Unify CP700). The official English prompts are included per codec, so only Opus calls are transcoded.
 
 Echo test: kamailio sends `*43` to the extension `echo`, which plays `demo-echotest`, echoes the caller's audio until `#` or hangup, then plays `demo-echodone`. It uses the same codecs and SRTP as the other services.
 
