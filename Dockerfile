@@ -42,13 +42,20 @@ RUN curl -fsSL "https://downloads.asterisk.org/pub/telephony/asterisk/releases/a
         --disable-xmldoc && \
     make menuselect.makeopts && \
     # res_stir_shaken: not used, does not build with libjwt 3
+    # ENABLE_SRTP_AES_*: SDES suites AES-256 and AES-GCM, off by default. Without
+    # them phones that offer only these as optional SRTP silently get plain RTP
     menuselect/menuselect --disable BUILD_NATIVE --disable res_stir_shaken \
-        --enable codec_opus_open_source menuselect.makeopts && \
+        --enable codec_opus_open_source \
+        --enable ENABLE_SRTP_AES_256 --enable ENABLE_SRTP_AES_GCM menuselect.makeopts && \
     make -j$(nproc) && \
     make install && \
     asterisk -V
 
-RUN test -f /usr/lib/asterisk/modules/codec_opus_open_source.so
+# menuselect skips options with missing dependencies without an error
+RUN test -f /usr/lib/asterisk/modules/codec_opus_open_source.so && \
+    nm -D /usr/lib/asterisk/modules/res_srtp.so > /tmp/res_srtp.sym && \
+    grep -q srtp_crypto_policy_set_aes_gcm_256_16_auth /tmp/res_srtp.sym && \
+    grep -q srtp_crypto_policy_set_aes_cm_256_hmac_sha1_80 /tmp/res_srtp.sym
 
 # official prompts (core + extra) instead of a single 8 kHz GSM set, one file per
 # codec so that asterisk plays them without transcoding: G.722, A-law, µ-law,
