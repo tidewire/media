@@ -7,7 +7,7 @@ Asterisk media server of the [tidewire SIP server](https://github.com/tidewire/s
 Image: `ghcr.io/tidewire/media` with tags `latest`, `sha-<commit>` and the Asterisk version (e.g. `24.0.0`).
 
 ## Image
-Asterisk 24 LTS built from source on Arch Linux (glibc, OpenSSL 4.1 from the Arch repositories, pinned with the build arg `ARCH_SNAPSHOT`, an [Arch Linux Archive](https://archive.archlinux.org) date), with the bundled pjproject. `patches/` holds the OpenSSL 4 fixes from the Asterisk 24 branch (not in 24.0.0; drop them when `ASTERISK_VERSION` includes them). The open source Opus codec comes from [traud/asterisk-opus](https://github.com/traud/asterisk-opus) (`ASTERISK_OPUS_COMMIT`, the commit Alpine uses) and is built inside the Asterisk tree. `res_stir_shaken` is disabled (unused, does not build with libjwt 3).
+Asterisk 24 LTS built from source on Arch Linux (glibc, OpenSSL 4.1 from the Arch repositories, pinned with the build arg `ARCH_SNAPSHOT`, an [Arch Linux Archive](https://archive.archlinux.org) date), with the bundled pjproject. `patches/` holds the OpenSSL 4 fixes from the Asterisk 24 branch (not in 24.0.0; drop them when `ASTERISK_VERSION` includes them) and `04-dtls-groups.patch`, the endpoint option `dtls_groups` (key exchange groups of DTLS-SRTP, not in Asterisk). The open source Opus codec comes from [traud/asterisk-opus](https://github.com/traud/asterisk-opus) (`ASTERISK_OPUS_COMMIT`, the commit Alpine uses) and is built inside the Asterisk tree. `res_stir_shaken` is disabled (unused, does not build with libjwt 3).
 
 The final image is distroless (`FROM scratch`): asterisk, only the modules `config/modules.conf` loads, their shared libraries, the prompts and [`tw`](https://github.com/tidewire/tools); no shell. A module added to `modules.conf` is picked up at build time. It runs as uid/gid **10062**; an existing voicemail volume needs a one-time `chown -R 10062:10062`.
 
@@ -22,7 +22,7 @@ The final image is distroless (`FROM scratch`): asterisk, only the modules `conf
 
 Voicemail boxes are read from the [postgres](https://github.com/tidewire/postgres) views `vm_mailbox`, `ps_endpoints` and `ps_aors`; messages are stored in `/var/spool/asterisk/voicemail` (mount a volume).
 
-Codecs: Opus, G.722, A-law, µ-law and G.729 (pass-through only), plain RTP or SRTP (SDES and DTLS). The official English prompts are included per codec, so only Opus calls are transcoded.
+Codecs: Opus, G.722, A-law, µ-law and G.729 (pass-through only), plain RTP or SRTP (SDES and DTLS). For DTLS there are three endpoints that differ in the post-quantum key exchange (setting `dtls_pqc`): `kamailio-dtls` (hybrid preferred), `kamailio-dtls-pqc` (hybrid only) and `kamailio-dtls-classic`. The official English prompts are included per codec, so only Opus calls are transcoded.
 
 Echo test: kamailio sends `*43` to the extension `echo`, which plays `demo-echotest`, echoes the caller's audio until `#` or hangup, then plays `demo-echodone`. It uses the same codecs and SRTP as the other services.
 

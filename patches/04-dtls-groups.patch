@@ -1,0 +1,129 @@
+res_pjsip, res_rtp_asterisk: endpoint option dtls_groups
+
+List of key exchange groups for DTLS-SRTP (OpenSSL syntax), empty: the defaults
+of OpenSSL. A list with only ML-KEM groups also disables DTLS 1.2, which could
+still do an RSA key exchange. Not in the XML documentation (--disable-xmldoc).
+
+diff --git a/include/asterisk/rtp_engine.h b/include/asterisk/rtp_engine.h
+index 38af5ac..10ee069 100644
+--- a/include/asterisk/rtp_engine.h
++++ b/include/asterisk/rtp_engine.h
+@@ -612,6 +612,7 @@ struct ast_rtp_dtls_cfg {
+ 	char *certfile;                        /*!< Certificate file */
+ 	char *pvtfile;                         /*!< Private key file */
+ 	char *cipher;                          /*!< Cipher to use */
++	char *groups;                          /*!< Key exchange groups to use (OpenSSL group list) */
+ 	char *cafile;                          /*!< Certificate authority file */
+ 	char *capath;                          /*!< Path to certificate authority */
+ 	unsigned int ephemeral_cert:1;         /*!< Whether to not to generate an ephemeral certificate - defaults to 0 (off) */
+diff --git a/main/rtp_engine.c b/main/rtp_engine.c
+index 13ba5b4..4321d7b 100644
+--- a/main/rtp_engine.c
++++ b/main/rtp_engine.c
+@@ -3339,6 +3339,9 @@ int ast_rtp_dtls_cfg_parse(struct ast_rtp_dtls_cfg *dtls_cfg, const char *name,
+ 	} else if (!strcasecmp(name, "dtlscipher")) {
+ 		ast_free(dtls_cfg->cipher);
+ 		dtls_cfg->cipher = ast_strdup(value);
++	} else if (!strcasecmp(name, "dtlsgroups")) {
++		ast_free(dtls_cfg->groups);
++		dtls_cfg->groups = ast_strdup(value);
+ 	} else if (!strcasecmp(name, "dtlscafile")) {
+ 		if (!ast_strlen_zero(value) && !ast_file_is_readable(value)) {
+ 			ast_log(LOG_ERROR, "%s file %s does not exist or is not readable\n", name, value);
+@@ -3406,6 +3409,7 @@ void ast_rtp_dtls_cfg_copy(const struct ast_rtp_dtls_cfg *src_cfg, struct ast_rt
+ 	dst_cfg->certfile = ast_strdup(src_cfg->certfile);
+ 	dst_cfg->pvtfile = ast_strdup(src_cfg->pvtfile);
+ 	dst_cfg->cipher = ast_strdup(src_cfg->cipher);
++	dst_cfg->groups = ast_strdup(src_cfg->groups);
+ 	dst_cfg->cafile = ast_strdup(src_cfg->cafile);
+ 	dst_cfg->capath = ast_strdup(src_cfg->capath);
+ 	dst_cfg->default_setup = src_cfg->default_setup;
+@@ -3419,6 +3423,8 @@ void ast_rtp_dtls_cfg_free(struct ast_rtp_dtls_cfg *dtls_cfg)
+ 	dtls_cfg->pvtfile = NULL;
+ 	ast_free(dtls_cfg->cipher);
+ 	dtls_cfg->cipher = NULL;
++	ast_free(dtls_cfg->groups);
++	dtls_cfg->groups = NULL;
+ 	ast_free(dtls_cfg->cafile);
+ 	dtls_cfg->cafile = NULL;
+ 	ast_free(dtls_cfg->capath);
+diff --git a/res/res_pjsip/pjsip_configuration.c b/res/res_pjsip/pjsip_configuration.c
+index 4d4d06a..6de803d 100644
+--- a/res/res_pjsip/pjsip_configuration.c
++++ b/res/res_pjsip/pjsip_configuration.c
+@@ -1073,6 +1073,13 @@ static int dtlscipher_to_str(const void *obj, const intptr_t *args, char **buf)
+ 	return 0;
+ }
+ 
++static int dtlsgroups_to_str(const void *obj, const intptr_t *args, char **buf)
++{
++	const struct ast_sip_endpoint *endpoint = obj;
++	*buf = ast_strdup(endpoint->media.rtp.dtls_cfg.groups);
++	return 0;
++}
++
+ static int dtlscafile_to_str(const void *obj, const intptr_t *args, char **buf)
+ {
+ 	const struct ast_sip_endpoint *endpoint = obj;
+@@ -2369,6 +2376,7 @@ int ast_res_pjsip_initialize_configuration(void)
+ 	ast_sorcery_object_field_register_custom(sip_sorcery, "endpoint", "dtls_cert_file", "", dtls_handler, dtlscertfile_to_str, NULL, 0, 0);
+ 	ast_sorcery_object_field_register_custom(sip_sorcery, "endpoint", "dtls_private_key", "", dtls_handler, dtlsprivatekey_to_str, NULL, 0, 0);
+ 	ast_sorcery_object_field_register_custom(sip_sorcery, "endpoint", "dtls_cipher", "", dtls_handler, dtlscipher_to_str, NULL, 0, 0);
++	ast_sorcery_object_field_register_custom(sip_sorcery, "endpoint", "dtls_groups", "", dtls_handler, dtlsgroups_to_str, NULL, 0, 0);
+ 	ast_sorcery_object_field_register_custom(sip_sorcery, "endpoint", "dtls_ca_file", "", dtls_handler, dtlscafile_to_str, NULL, 0, 0);
+ 	ast_sorcery_object_field_register_custom(sip_sorcery, "endpoint", "dtls_ca_path", "", dtls_handler, dtlscapath_to_str, NULL, 0, 0);
+ 	ast_sorcery_object_field_register_custom(sip_sorcery, "endpoint", "dtls_setup", "", dtls_handler, dtlssetup_to_str, NULL, 0, 0);
+diff --git a/res/res_rtp_asterisk.c b/res/res_rtp_asterisk.c
+index f45bd0b..a3fd81a 100644
+--- a/res/res_rtp_asterisk.c
++++ b/res/res_rtp_asterisk.c
+@@ -1906,6 +1906,27 @@ static int dtls_setup_rtcp(struct ast_rtp_instance *instance)
+ 	return dtls_details_initialize(&rtp->rtcp->dtls, rtp->ssl_ctx, rtp->dtls.dtls_setup, instance);
+ }
+ 
++#ifdef DTLS1_3_VERSION
++/*!
++ * \brief Check if a group list has only ML-KEM groups
++ *
++ * These need DTLS 1.3. DTLS 1.2 has to be disabled then, it could still use a key
++ * exchange without a group (RSA).
++ */
++static int dtls_groups_hybrid_only(const char *groups)
++{
++	char *list = ast_strdupa(groups);
++	char *group;
++
++	while ((group = strsep(&list, ":"))) {
++		if (!strcasestr(group, "MLKEM")) {
++			return 0;
++		}
++	}
++	return 1;
++}
++#endif
++
+ static const SSL_METHOD *get_dtls_method(void)
+ {
+ #if OPENSSL_VERSION_NUMBER < 0x10002000L
+@@ -2318,6 +2339,21 @@ static int ast_rtp_dtls_set_configuration(struct ast_rtp_instance *instance, con
+ 		}
+ 	}
+ 
++	if (!ast_strlen_zero(dtls_cfg->groups)) {
++		if (!SSL_CTX_set1_groups_list(rtp->ssl_ctx, dtls_cfg->groups)) {
++			ast_log(LOG_ERROR, "Invalid group specified in group list '%s' for RTP instance '%p'\n",
++				dtls_cfg->groups, instance);
++			return -1;
++		}
++#ifdef DTLS1_3_VERSION
++		if (dtls_groups_hybrid_only(dtls_cfg->groups)
++			&& !SSL_CTX_set_min_proto_version(rtp->ssl_ctx, DTLS1_3_VERSION)) {
++			ast_log(LOG_ERROR, "DTLS 1.3 is not available for RTP instance '%p'\n", instance);
++			return -1;
++		}
++#endif
++	}
++
+ 	if (!ast_strlen_zero(dtls_cfg->cafile) || !ast_strlen_zero(dtls_cfg->capath)) {
+ 		if (!SSL_CTX_load_verify_locations(rtp->ssl_ctx, S_OR(dtls_cfg->cafile, NULL), S_OR(dtls_cfg->capath, NULL))) {
+ 			ast_log(LOG_ERROR, "Invalid certificate authority file '%s' or path '%s' specified for RTP instance '%p'\n",

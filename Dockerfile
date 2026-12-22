@@ -26,7 +26,8 @@ RUN git -C /tmp clone --depth 1 --branch $LIBSRTP_VERSION https://github.com/cis
     lddtree /usr/lib/libsrtp2.so.1 | grep -q 'libcrypto.so.4'
 
 # patches/: OpenSSL 4 fixes from the Asterisk 24 branch (main, res_rtp_asterisk,
-# bundled pjproject), drop them once ASTERISK_VERSION includes them (24.1.0)
+# bundled pjproject), drop them once ASTERISK_VERSION includes them (24.1.0),
+# and 04 the endpoint option dtls_groups (config/pjsip.conf), not in Asterisk
 COPY patches/ /tmp/patches/
 RUN curl -fsSL "https://downloads.asterisk.org/pub/telephony/asterisk/releases/asterisk-$ASTERISK_VERSION.tar.gz" | tar -xz -C /tmp && \
     cd /tmp/asterisk-$ASTERISK_VERSION && \
